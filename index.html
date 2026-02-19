@@ -5,48 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>ハーイ♪</title>
   <style>
-    /* 全体の設定 */
     body {
       margin: 0;
       overflow: hidden;
       background-color: #ffe4e1;
       font-family: 'Hiragino Maru Gothic ProN', 'Rounded Mplus 1c', 'Quicksand', sans-serif;
-      /* iPhoneで文字サイズが勝手に変わるのを防ぐ */
       -webkit-text-size-adjust: 100%;
     }
 
-    /* 背景のさざなみ（揺らぎ）エフェクト */
     .ripple-bg {
       position: absolute;
       width: 200vw;
-      height: 200vh; /* スマホ向けにvhに変更 */
+      height: 200vh;
       background: radial-gradient(circle, rgba(255,182,193,0.8) 0%, rgba(255,192,203,0) 70%);
       animation: rippleFloat 8s infinite alternate ease-in-out;
       opacity: 0.6;
     }
     .ripple-bg:nth-child(1) { top: -50%; left: -50%; }
     .ripple-bg:nth-child(2) { bottom: -50%; right: -50%; animation-duration: 12s; }
-    
+
     @keyframes rippleFloat {
       0% { transform: scale(1) translate(0, 0); }
       100% { transform: scale(1.1) translate(3%, 3%); }
     }
 
-    /* 画面中央に配置するためのコンテナ */
     .container {
       position: relative;
       z-index: 10;
+      height: 100vh;
+      height: 100dvh;
+      padding: 0 20px;
+      box-sizing: border-box;
+
+      /* 複数吹き出しを縦に積む */
       display: flex;
+      flex-direction: column;
       justify-content: center;
       align-items: center;
-      /* iPhoneのSafariのURLバー仕様に対応 (dvhを使用) */
-      height: 100vh; 
-      height: 100dvh; 
-      padding: 0 20px; /* 画面の端にくっつかないように余白を作る */
-      box-sizing: border-box;
+
+      gap: 14px;
     }
 
-    /* 吹き出しのデザイン */
     .bubble {
       background: #ffffff;
       border: 3px solid #ff99cc;
@@ -57,18 +56,16 @@
       font-weight: bold;
       box-shadow: 0 10px 25px rgba(255, 153, 204, 0.4);
       position: relative;
-      
-      /* スマホ画面からはみ出さないように最大幅を設定 */
+
       max-width: 100%;
       box-sizing: border-box;
-      word-wrap: break-word; /* 長いテキストは折り返す */
-      
+      word-wrap: break-word;
+
       opacity: 0;
       transform: translateY(30px) scale(0.8);
-      animation: popUp 0.7s cubic-bezier(0.68, -0.55, 0.265, 1.55) 0.3s forwards;
+      animation: popUp 0.7s cubic-bezier(0.68, -0.55, 0.265, 1.55) forwards;
     }
 
-    /* 吹き出しのしっぽ（白） */
     .bubble::after {
       content: '';
       position: absolute;
@@ -81,7 +78,6 @@
       z-index: 2;
     }
 
-    /* 吹き出しのしっぽ（ピンクの枠線部分） */
     .bubble::before {
       content: '';
       position: absolute;
@@ -103,11 +99,10 @@
       color: #ff99cc;
     }
 
-    /* ★iPhoneなどの小さい画面向けの調整★ */
     @media screen and (max-width: 480px) {
       .bubble {
-        font-size: 18px; /* 文字を少し小さく */
-        padding: 15px 25px; /* 余白を調整してスッキリさせる */
+        font-size: 18px;
+        padding: 15px 25px;
         border-radius: 20px;
       }
       .bubble::after { border-width: 15px 15px 0; bottom: -15px; }
@@ -120,31 +115,81 @@
   <div class="ripple-bg"></div>
   <div class="ripple-bg"></div>
 
-  <div class="container">
-    <div class="bubble">
-      <span id="text"></span><span id="cursor">|</span>
-    </div>
+  <div class="container" id="bubbles">
+    <!-- ここに吹き出しが追加されていく -->
   </div>
 
   <script>
-    const message = "ハーイ、あたしに会いたかった？ 💬";
-    const textElement = document.getElementById("text");
-    const cursor = document.getElementById("cursor");
-    let index = 0;
+    const bubblesContainer = document.getElementById("bubbles");
 
-    function typeWriter() {
-      if (index < message.length) {
-        textElement.textContent += message.charAt(index);
-        index++;
-        setTimeout(typeWriter, 120);
-      } else {
-        setInterval(() => {
-          cursor.style.opacity = cursor.style.opacity === "0" ? "1" : "0";
-        }, 500);
+    // 表示したいセリフ（順番に出す）
+    const lines = [
+      "ハーイ、あたしに会いたかった？",
+      "会いたかったよー",
+      "きゃー！",
+      "ルビィーちゃーん",
+      "こっちむいてーー"
+    ];
+
+    // 最初の吹き出し開始までの待ち
+    const initialDelayMs = 1200;
+
+    // 吹き出し同士の待ち（吹き出しを出してから次を出すまで）
+    const nextBubbleDelayMs = 900;
+
+    // 吹き出し内のタイプ速度
+    const typeSpeedMs = 120;
+
+    // 「会いたかった？」が打ち終わった後だけ、ちょい間を置く
+    const afterFirstLineExtraDelayMs = 1200;
+
+    function createBubble() {
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+
+      const text = document.createElement("span");
+      text.className = "text";
+      bubble.appendChild(text);
+
+      bubblesContainer.appendChild(bubble);
+      return { bubble, text };
+    }
+
+    function typeText(textEl, message) {
+      return new Promise((resolve) => {
+        let i = 0;
+        const tick = () => {
+          if (i < message.length) {
+            textEl.textContent += message.charAt(i);
+            i++;
+            setTimeout(tick, typeSpeedMs);
+          } else {
+            resolve();
+          }
+        };
+        tick();
+      });
+    }
+
+    function wait(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function run() {
+      await wait(initialDelayMs);
+
+      for (let idx = 0; idx < lines.length; idx++) {
+        const { text } = createBubble();
+        await typeText(text, lines[idx]);
+
+        // 1個目（会いたかった？）の後だけ追加待ち
+        if (idx === 0) await wait(afterFirstLineExtraDelayMs);
+
+        await wait(nextBubbleDelayMs);
       }
     }
 
-    setTimeout(typeWriter, 1200);
+    run();
   </script>
 
 </body>
